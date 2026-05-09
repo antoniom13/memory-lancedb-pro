@@ -2237,11 +2237,27 @@ const memoryLanceDBProPlugin = {
     let backupTimer: ReturnType<typeof setInterval> | null = null;
     const BACKUP_INTERVAL_MS = 24 * 60 * 60 * 1000; // 24 hours
 
+    // Resolve backup directory once at register time so the value is captured
+    // by closure rather than re-derived inside the daily timer callback.
+    const resolvedBackupDir: string | undefined = (() => {
+      try {
+        if (typeof resolvedDbPath !== "string" || !resolvedDbPath) return undefined;
+        const dir = api.resolvePath(join(resolvedDbPath, "..", "backups"));
+        return typeof dir === "string" && dir ? dir : undefined;
+      } catch {
+        return undefined;
+      }
+    })();
+
     async function runBackup() {
       try {
-        const backupDir = api.resolvePath(
-          join(resolvedDbPath, "..", "backups"),
-        );
+        if (!resolvedBackupDir) {
+          api.logger.warn(
+            `memory-lancedb-pro: backup skipped — could not resolve backup directory (resolvedDbPath=${String(resolvedDbPath)})`,
+          );
+          return;
+        }
+        const backupDir = resolvedBackupDir;
         await mkdir(backupDir, { recursive: true });
 
         const allMemories = await store.list(undefined, undefined, 10000, 0);
@@ -2269,7 +2285,6 @@ const memoryLanceDBProPlugin = {
           .filter((f) => f.startsWith("memory-backup-") && f.endsWith(".jsonl"))
           .sort();
         if (files.length > 7) {
-          const { unlink } = await import("node:fs/promises");
           for (const old of files.slice(0, files.length - 7)) {
             await unlink(join(backupDir, old)).catch(() => {});
           }
@@ -2279,7 +2294,8 @@ const memoryLanceDBProPlugin = {
           `memory-lancedb-pro: backup completed (${allMemories.length} entries → ${backupFile})`,
         );
       } catch (err) {
-        api.logger.warn(`memory-lancedb-pro: backup failed: ${String(err)}`);
+        const detail = err instanceof Error ? `${err.message}\n${err.stack ?? ""}` : String(err);
+        api.logger.warn(`memory-lancedb-pro: backup failed: ${detail}`);
       }
     }
 
@@ -2318,12 +2334,12 @@ const memoryLanceDBProPlugin = {
             // Test components (bounded time)
             const embedTest = await withTimeout(
               embedder.test(),
-              8_000,
+              15_000,
               "embedder.test()",
             );
             const retrievalTest = await withTimeout(
               retriever.test(),
-              8_000,
+              15_000,
               "retriever.test()",
             );
 
