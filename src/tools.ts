@@ -4,7 +4,7 @@
  */
 
 import { Type } from "@sinclair/typebox";
-import { stringEnum } from "openclaw/plugin-sdk";
+import { stringEnum } from "./plugin-sdk-shim";
 import type { OpenClawPluginApi } from "openclaw/plugin-sdk";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";

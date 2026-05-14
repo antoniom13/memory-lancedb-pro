@@ -2405,10 +2405,22 @@ export function parsePluginConfig(value: unknown): PluginConfig {
     throw new Error("embedding config is required");
   }
 
+  // Expand ${ENV_VAR} references so plaintext keys can stay out of openclaw.json
+  // (matches the documented uiHints helper syntax for embedding.apiKey).
+  const expandEnvRef = (raw: string): string => {
+    const m = raw.trim().match(/^\$\{([A-Z_][A-Z0-9_]*)\}$/);
+    if (!m) return raw;
+    const resolved = process.env[m[1]];
+    if (!resolved) {
+      throw new Error(`embedding.apiKey references env var ${m[1]} which is not set`);
+    }
+    return resolved;
+  };
+
   // Accept single key (string) or array of keys for round-robin rotation
   let apiKey: string | string[];
   if (typeof embedding.apiKey === "string") {
-    apiKey = embedding.apiKey;
+    apiKey = expandEnvRef(embedding.apiKey);
   } else if (Array.isArray(embedding.apiKey) && embedding.apiKey.length > 0) {
     // Validate every element is a non-empty string
     const invalid = embedding.apiKey.findIndex(
@@ -2419,7 +2431,7 @@ export function parsePluginConfig(value: unknown): PluginConfig {
         `embedding.apiKey[${invalid}] is invalid: expected non-empty string`,
       );
     }
-    apiKey = embedding.apiKey as string[];
+    apiKey = (embedding.apiKey as string[]).map(expandEnvRef);
   } else if (embedding.apiKey !== undefined) {
     // apiKey is present but wrong type — throw, don't silently fall back
     throw new Error("embedding.apiKey must be a string or non-empty array of strings");

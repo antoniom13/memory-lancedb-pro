@@ -487,8 +487,10 @@ export class Embedder {
       return embedding;
     } catch (error) {
       // Check if this is a context length exceeded error and try chunking
+      // IMPORTANT: Rate-limit errors also contain "exceed" — exclude them first
       const errorMsg = error instanceof Error ? error.message : String(error);
-      const isContextError = /context|too long|exceed|length/i.test(errorMsg);
+      const isRateLimit = this.isRateLimitError(error) || /rate.limit|quota|API keys exhausted/i.test(errorMsg);
+      const isContextError = !isRateLimit && /context|too long|exceed|length/i.test(errorMsg);
 
       if (isContextError && this._autoChunk) {
         try {
